@@ -73,3 +73,72 @@ def subset_construction(nfa: NFA, alphabet=None) -> DFA:
         accept_states=accept_states,
         transitions=transitions,
     )
+
+def subset_construction_steps(nfa: NFA, alphabet=None) -> list[dict]:
+    """
+    Return step-by-step events generated during subset construction.
+    """
+    labels = {
+        symbol
+        for _, symbol in nfa.transitions
+        if symbol is not None
+    }
+    partitions = build_alphabet_partition(labels, alphabet)
+
+    start_subset = frozenset(
+        nfa.epsilon_closure({nfa.start_state})
+    )
+
+    subset_to_id = {start_subset: 0}
+    queue = deque([start_subset])
+    steps = [
+    {
+        "type": "start",
+        "state_id": 0,
+        "nfa_states": sorted(start_subset),
+        "is_accepting": bool(
+            start_subset & nfa.accept_states
+        ),
+    }
+]
+
+    while queue:
+        current = queue.popleft()
+        current_id = subset_to_id[current]
+
+        for group in partitions:
+            symbol = group[0]
+            destinations = nfa.move(set(current), symbol)
+
+            if not destinations:
+                continue
+
+            next_subset = frozenset(
+                nfa.epsilon_closure(destinations)
+            )
+
+            is_new = next_subset not in subset_to_id
+
+            if is_new:
+                next_id = len(subset_to_id)
+                subset_to_id[next_subset] = next_id
+                queue.append(next_subset)
+
+                steps.append({
+                    "type": "state_created",
+                    "state_id": next_id,
+                    "nfa_states": sorted(next_subset),
+                    "is_accepting": bool(
+                        next_subset & nfa.accept_states
+                    ),
+                })
+
+            steps.append({
+                "type": "transition_created",
+                "source": current_id,
+                "symbol_group": list(group),
+                "target": subset_to_id[next_subset],
+            })
+
+    return steps
+
